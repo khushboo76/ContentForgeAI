@@ -13,7 +13,7 @@ from app.core.database import get_db
 from app.core import security
 from app.services.content_ingestion import ingest_text, ingest_file, ingest_url, ingest_media_file
 from app.services.orchestrator import generate_all
-from app.services import persistence, account_service
+from app.services import persistence, account_service, auth_service
 from app.services.publishing import linkedin, gmail
 from app.core import config
 from app.prompts import REGISTRY
@@ -22,14 +22,19 @@ router = APIRouter()
 
 
 def get_current_user_id(
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    user_id: Optional[str] = Query(None, alias="user_id"),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
 ) -> str:
-    """Extracts or assigns an isolated user identifier to scope accounts and publishing."""
-    uid = x_user_id or user_id
-    if not uid or not uid.strip():
-        return "default_operator"
-    return uid.strip()
+    """Requires a signed bearer token and returns its database user id."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Sign in to continue")
+    try:
+        user_id = security.verify_access_token(authorization.split(" ", 1)[1].strip())
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+    if not auth_service.get_user_by_id(db, user_id):
+        raise HTTPException(status_code=401, detail="User account not found")
+    return user_id
 
 
 class GenerationParams(BaseModel):
@@ -48,6 +53,17 @@ class GenerateRequest(BaseModel):
 
 class UrlIngestRequest(BaseModel):
     url: str
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    display_name: Optional[str] = ""
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 
 # ---- Publishing Request Schemas ----
@@ -84,8 +100,67 @@ async def list_output_types():
     return {"output_types": list(REGISTRY.keys())}
 
 
+@router.post("/auth/register")
+async def register(request: RegisterRequest, db: Session = Depends(get_db)):
+    if len(request.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if "@" not in request.email or not request.email.strip():
+        raise HTTPException(status_code=400, detail="Enter a valid email address")
+    if auth_service.get_user_by_email(db, request.email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = auth_service.create_email_user(db, request.email, request.display_name or "", request.password)
+    return {"token": security.create_access_token(user.id), "user": auth_service.public_user(user)}
+
+
+@router.post("/auth/login")
+async def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = auth_service.authenticate_email_user(db, request.email, request.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    return {"token": security.create_access_token(user.id), "user": auth_service.public_user(user)}
+
+
+@router.get("/auth/me")
+async def current_user(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    user = auth_service.get_user_by_id(db, user_id)
+    return {"user": auth_service.public_user(user)}
+
+
+@router.get("/auth/google/authorize-url")
+async def google_signin_authorize_url():
+    state = security.create_oauth_state(user_id="pending", platform="google_login")
+    url, configured = gmail.build_signin_authorization_url(state)
+    if not configured:
+        raise HTTPException(status_code=503, detail="Google sign-in is not configured")
+    return {"authorization_url": url}
+
+
+@router.get("/auth/google/callback")
+async def google_signin_callback(
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    try:
+        if error or not code or not state:
+            raise ValueError("Google sign-in was not completed")
+        state_data = security.verify_oauth_state(state)
+        if state_data["platform"] != "google_login":
+            raise ValueError("Invalid Google sign-in state")
+        tokens = await gmail.exchange_code_for_token(code, config.GOOGLE_AUTH_REDIRECT_URI)
+        profile = await gmail.fetch_user_profile(tokens["access_token"])
+        if not profile.get("email") or not profile.get("sub"):
+            raise ValueError("Google did not return a verified email address")
+        user = auth_service.upsert_google_user(db, profile["email"], profile.get("name", "Google user"), profile["sub"])
+        token = security.create_access_token(user.id)
+        return RedirectResponse(f"{config.FRONTEND_URL}/signin?token={urlencode({'value': token})[6:]}")
+    except Exception as exc:
+        return RedirectResponse(f"{config.FRONTEND_URL}/signin?oauth_error={urlencode({'value': str(exc)})[6:]}")
+
+
 @router.post("/generate")
-async def generate_outputs(request: GenerateRequest, db: Session = Depends(get_db)):
+async def generate_outputs(request: GenerateRequest, user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
     unknown = [t for t in request.output_types if t not in REGISTRY]
     if unknown:
         raise HTTPException(
@@ -102,7 +177,7 @@ async def generate_outputs(request: GenerateRequest, db: Session = Depends(get_d
 
     params = request.params.model_dump(exclude_none=True) if request.params else {}
 
-    submission = persistence.create_submission(db, normalized, params)
+    submission = persistence.create_submission(db, user_id, normalized, params)
     results = await generate_all(normalized, request.output_types, params)
     persistence.save_results(db, submission.id, results)
 
@@ -143,6 +218,7 @@ async def generate_from_media(
     file: UploadFile = File(...),
     output_types: str = Form(...),   # JSON-encoded list, e.g. '["linkedin_post"]'
     params: str = Form("{}"),        # JSON-encoded GenerationParams dict
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
     try:
@@ -172,7 +248,7 @@ async def generate_from_media(
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
-    submission = persistence.create_submission(db, f"[media upload: {file.filename}]", params_dict)
+    submission = persistence.create_submission(db, user_id, f"[media upload: {file.filename}]", params_dict)
     results = await generate_all(
         source_content="Analyze the attached image/video as the source content.",
         output_types=output_types_list,
@@ -185,19 +261,25 @@ async def generate_from_media(
 
 
 @router.get("/submissions")
-async def get_submissions(db: Session = Depends(get_db)):
-    submissions = persistence.list_submissions(db)
+async def get_submissions(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    submissions = persistence.list_submissions(db, user_id)
     return {
         "submissions": [
-            {"id": s.id, "source_content": s.source_content[:200], "created_at": s.created_at.isoformat()}
+            {
+                "id": s.id,
+                "source_content": s.source_content[:200],
+                "created_at": s.created_at.isoformat(),
+                "output_count": len(s.outputs),
+                "output_types": [o.output_type for o in s.outputs],
+            }
             for s in submissions
         ]
     }
 
 
 @router.get("/submissions/{submission_id}")
-async def get_submission(submission_id: str, db: Session = Depends(get_db)):
-    submission = persistence.get_submission(db, submission_id)
+async def get_submission(submission_id: str, user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    submission = persistence.get_submission(db, user_id, submission_id)
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
     return {

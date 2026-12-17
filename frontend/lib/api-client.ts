@@ -36,19 +36,43 @@ export interface PublicationRecord {
   published_at: string;
 }
 
-export function getUserId(): string {
-  if (typeof window === "undefined") return "default_operator";
-  let uid = localStorage.getItem("content_engine_user_id");
-  if (!uid) {
-    uid = "usr_" + Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
-    localStorage.setItem("content_engine_user_id", uid);
-  }
-  return uid;
+export interface AuthUser {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface SubmissionSummary {
+  id: string;
+  source_content: string;
+  created_at: string;
+  output_count: number;
+  output_types: string[];
+}
+
+export interface SubmissionDetail extends SubmissionSummary {
+  params: GenerationParams;
+  outputs: Array<{ output_type: string; status: "done" | "failed"; data?: Record<string, unknown>; error?: string }>;
+}
+
+const TOKEN_KEY = "content_forger_access_token";
+
+export function getAccessToken(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAccessToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearAccessToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
 }
 
 function getHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getAccessToken();
   return {
-    "X-User-Id": getUserId(),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...extra,
   };
 }
@@ -65,6 +89,36 @@ export async function listOutputTypes(): Promise<string[]> {
   const res = await fetch(`${API_BASE}/api/output-types`, { headers: getHeaders() });
   const data = await res.json();
   return data.output_types;
+}
+
+export async function register(email: string, password: string, displayName: string) {
+  const res = await fetch(`${API_BASE}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, display_name: displayName }),
+  });
+  return handleJsonResponse(res);
+}
+
+export async function login(email: string, password: string) {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  return handleJsonResponse(res);
+}
+
+export async function getCurrentUser(): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE}/api/auth/me`, { headers: getHeaders() });
+  const data = await handleJsonResponse(res);
+  return data.user;
+}
+
+export async function getGoogleSigninUrl(): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/auth/google/authorize-url`);
+  const data = await handleJsonResponse(res);
+  return data.authorization_url;
 }
 
 export async function generateOutputs(payload: GenerateRequest) {
@@ -192,4 +246,15 @@ export async function getPublishHistory(): Promise<PublicationRecord[]> {
   });
   const data = await handleJsonResponse(res);
   return data.publications;
+}
+
+export async function getSubmissionHistory(): Promise<SubmissionSummary[]> {
+  const res = await fetch(`${API_BASE}/api/submissions`, { headers: getHeaders() });
+  const data = await handleJsonResponse(res);
+  return data.submissions;
+}
+
+export async function getSubmission(submissionId: string): Promise<SubmissionDetail> {
+  const res = await fetch(`${API_BASE}/api/submissions/${submissionId}`, { headers: getHeaders() });
+  return handleJsonResponse(res);
 }

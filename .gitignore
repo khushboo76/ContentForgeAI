@@ -8,6 +8,7 @@ out/
 venv/
 backend/.venv/
 backend/venv/
+*.db
 EOF
 
 # Env

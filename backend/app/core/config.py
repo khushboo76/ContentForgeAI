@@ -28,10 +28,10 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 
 # ---- Storage ----
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./content-forger.db")
 
 # ---- Security & Token Encryption ----
-SECRET_KEY = os.getenv("SECRET_KEY", "content-transformer-secure-secret-key-salt")
+SECRET_KEY = os.getenv("SECRET_KEY", "content-forger-development-secret-change-me")
 TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
 
 # ---- LinkedIn OAuth ----
@@ -46,6 +46,7 @@ LINKEDIN_API_VERSION = os.getenv("LINKEDIN_API_VERSION", "202610")
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/gmail/callback")
+GOOGLE_AUTH_REDIRECT_URI = os.getenv("GOOGLE_AUTH_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback")
 
 # ---- Application URLs ----
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")

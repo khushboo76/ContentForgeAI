@@ -53,7 +53,23 @@ def build_authorization_url(state: str) -> tuple[str, bool]:
     return f"{GOOGLE_AUTH_URL}?{urlencode(params)}", True
 
 
-async def exchange_code_for_token(code: str) -> dict:
+def build_signin_authorization_url(state: str) -> tuple[str, bool]:
+    """Builds a Google sign-in URL without requesting Gmail sending access."""
+    if not is_configured():
+        return "", False
+    params = {
+        "response_type": "code",
+        "client_id": config.GOOGLE_CLIENT_ID,
+        "redirect_uri": config.GOOGLE_AUTH_REDIRECT_URI,
+        "scope": "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
+        "state": state,
+        "access_type": "offline",
+        "prompt": "select_account",
+    }
+    return f"{GOOGLE_AUTH_URL}?{urlencode(params)}", True
+
+
+async def exchange_code_for_token(code: str, redirect_uri: str | None = None) -> dict:
     """Exchanges Google authorization code for access & refresh tokens."""
     if not is_configured():
         raise ValueError("Google OAuth is not configured")
@@ -62,7 +78,7 @@ async def exchange_code_for_token(code: str) -> dict:
         "code": code,
         "client_id": config.GOOGLE_CLIENT_ID,
         "client_secret": config.GOOGLE_CLIENT_SECRET,
-        "redirect_uri": config.GOOGLE_REDIRECT_URI,
+        "redirect_uri": redirect_uri or config.GOOGLE_REDIRECT_URI,
         "grant_type": "authorization_code",
     }
     async with httpx.AsyncClient(timeout=20.0) as client:

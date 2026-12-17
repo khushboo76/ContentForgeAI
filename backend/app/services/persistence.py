@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from app.models.db_models import Submission, GeneratedOutput
 
 
-def create_submission(db: Session, source_content: str, params: dict) -> Submission:
-    submission = Submission(source_content=source_content, params=params)
+def create_submission(db: Session, user_id: str, source_content: str, params: dict) -> Submission:
+    submission = Submission(user_id=user_id, source_content=source_content, params=params)
     db.add(submission)
     db.commit()
     db.refresh(submission)
@@ -26,14 +26,15 @@ def save_results(db: Session, submission_id: str, results: dict) -> None:
     db.commit()
 
 
-def list_submissions(db: Session, limit: int = 20) -> list[Submission]:
+def list_submissions(db: Session, user_id: str, limit: int = 20) -> list[Submission]:
     return (
         db.query(Submission)
+        .filter(Submission.user_id == user_id)
         .order_by(Submission.created_at.desc())
         .limit(limit)
         .all()
     )
 
 
-def get_submission(db: Session, submission_id: str) -> Submission | None:
-    return db.query(Submission).filter(Submission.id == submission_id).first()
+def get_submission(db: Session, user_id: str, submission_id: str) -> Submission | None:
+    return db.query(Submission).filter(Submission.user_id == user_id, Submission.id == submission_id).first()

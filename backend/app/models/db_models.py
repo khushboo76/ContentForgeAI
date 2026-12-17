@@ -11,15 +11,30 @@ def _uuid() -> str:
     return str(uuid.uuid4())
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    email = Column(String, unique=True, nullable=False, index=True)
+    display_name = Column(String, nullable=False)
+    password_hash = Column(String, nullable=True)
+    google_sub = Column(String, unique=True, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    submissions = relationship("Submission", back_populates="user", cascade="all, delete-orphan")
+
+
 class Submission(Base):
     __tablename__ = "submissions"
 
     id = Column(String, primary_key=True, default=_uuid)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     source_content = Column(Text, nullable=False)
     params = Column(JSON, default=dict)  # tone/sentiment/audience/language/detail_level
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     outputs = relationship("GeneratedOutput", back_populates="submission", cascade="all, delete-orphan")
+    user = relationship("User", back_populates="submissions")
 
 
 class GeneratedOutput(Base):

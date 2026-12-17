@@ -5,12 +5,15 @@ Cryptographic security module:
 """
 import base64
 import hashlib
+import hmac
 import json
+import os
 import time
 from cryptography.fernet import Fernet
 from app.core import config
 
 _fernet_instance: Fernet | None = None
+PASSWORD_ITERATIONS = 310_000
 
 
 def _get_fernet() -> Fernet:
@@ -72,3 +75,45 @@ def verify_oauth_state(state_token: str, max_age_seconds: int = 900) -> dict:
         }
     except Exception as exc:
         raise ValueError(f"Invalid or expired OAuth state parameter: {exc}") from exc
+
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_ITERATIONS)
+    return f"pbkdf2_sha256${PASSWORD_ITERATIONS}${base64.urlsafe_b64encode(salt).decode()}${base64.urlsafe_b64encode(digest).decode()}"
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    try:
+        algorithm, iterations, salt_b64, digest_b64 = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        salt = base64.urlsafe_b64decode(salt_b64.encode())
+        expected = base64.urlsafe_b64decode(digest_b64.encode())
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, int(iterations))
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def create_access_token(user_id: str, expires_in_seconds: int = 60 * 60 * 24 * 30) -> str:
+    payload = {"sub": user_id, "exp": int(time.time()) + expires_in_seconds}
+    encoded = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+    signature = hmac.new(config.SECRET_KEY.encode(), encoded.encode(), hashlib.sha256).digest()
+    signed = base64.urlsafe_b64encode(signature).decode().rstrip("=")
+    return f"{encoded}.{signed}"
+
+
+def verify_access_token(token: str) -> str:
+    try:
+        encoded, signature = token.split(".", 1)
+        expected = hmac.new(config.SECRET_KEY.encode(), encoded.encode(), hashlib.sha256).digest()
+        actual = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+        if not hmac.compare_digest(actual, expected):
+            raise ValueError("Invalid token signature")
+        payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode())
+        if int(payload["exp"]) < int(time.time()):
+            raise ValueError("Token expired")
+        return str(payload["sub"])
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid or expired access token") from exc
