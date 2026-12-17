@@ -147,7 +147,7 @@ export default function Dashboard() {
             CONTENT FORGE
           </h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            Gen AI Platform for Content Regeneration
+            Content Regeneration Platform
           </p>
         </div>
 

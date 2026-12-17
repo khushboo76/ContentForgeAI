@@ -5,7 +5,7 @@ export default function Home() {
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 text-center">
       <h1 className="text-3xl font-semibold text-gray-900">CONTENT FORGE</h1>
       <p className="max-w-md text-sm text-gray-500">
-        Gen AI Platform for Content Regeneration
+        Content Regeneration Platform
       </p>
       <Link
         href="/dashboard"

@@ -1,4 +1,6 @@
-# AI Content Transformation Platform
+# ContentForge
+
+Content Regeneration Platform
 
 Converts a single source of content (text, document, image, video, or free-form prompt)
 into multiple operator-selected deliverables: LinkedIn posts, advisories,

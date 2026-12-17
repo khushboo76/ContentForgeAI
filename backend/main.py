@@ -13,7 +13,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Content Transformation Platform API", lifespan=lifespan)
+app = FastAPI(title="ContentForge API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Content Transformation Platform",
-  description: "Turn one source into every deliverable you need.",
+  title: "ContentForge | Content Regeneration Platform",
+  description: "Content Regeneration Platform",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

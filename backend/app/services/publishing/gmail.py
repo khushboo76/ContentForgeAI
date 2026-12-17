@@ -110,7 +110,7 @@ def create_rfc2822_raw(
     """Creates a MIME multipart email and encodes it as base64url for Gmail API."""
     msg = MIMEMultipart("alternative")
     msg["Subject"] = Header(subject, "utf-8")
-    msg["From"] = formataddr(("ContentForge AI", sender_email))
+    msg["From"] = formataddr(("ContentForge", sender_email))
     msg["To"] = ", ".join(recipients)
     msg["Date"] = formatdate(localtime=True)
 
