@@ -33,6 +33,8 @@ const PLATFORM_PORTAL: Record<Platform, string> = {
   gmail: "https://console.cloud.google.com/apis/credentials",
 };
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
 export default function AccountManager({
   isOpen,
   onClose,
@@ -67,7 +69,7 @@ export default function AccountManager({
           platform,
           vars: PLATFORM_VARS[platform],
           portalUrl: PLATFORM_PORTAL[platform],
-          redirectUri: `http://localhost:8000/api/auth/${platform}/callback`,
+          redirectUri: `${API_BASE}/api/auth/${platform}/callback`,
         });
       }
     } catch (err) {
@@ -127,8 +129,8 @@ export default function AccountManager({
                     {PLATFORM_LABELS[missingConfig.platform]} API Keys Needed for Live Login
                   </p>
                   <p className="text-amber-800 leading-relaxed">
-                    To redirect to the official login page, add these variables to your{" "}
-                    <code className="bg-amber-100 px-1 py-0.5 rounded font-mono text-[11px]">backend/.env</code> file:
+                    Add these variables to your backend service&apos;s environment settings. On Render, use the backend service&apos;s{" "}
+                    <strong>Environment</strong> tab:
                   </p>
                   <ul className="list-disc pl-4 font-mono text-[11px] text-amber-900">
                     {missingConfig.vars.map((v) => (

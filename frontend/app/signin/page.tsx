@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { getGoogleSigninUrl, login, register, setAccessToken } from "@/lib/api-client";
 
 function SignInForm() {
+  const REMEMBERED_EMAIL_KEY = "content_forger_remembered_email";
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -18,6 +19,11 @@ function SignInForm() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    const rememberedEmail = localStorage.getItem(REMEMBERED_EMAIL_KEY);
+    if (rememberedEmail) {
+      setEmail(rememberedEmail);
+    }
+
     const token = searchParams.get("token");
     const oauthError = searchParams.get("oauth_error");
     if (token) {
@@ -36,6 +42,7 @@ function SignInForm() {
       const response = mode === "login"
         ? await login(email, password)
         : await register(email, password, displayName);
+      localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim().toLowerCase());
       setAccessToken(response.token);
       router.push("/dashboard");
     } catch (err) {
@@ -89,10 +96,10 @@ function SignInForm() {
               </label>
             )}
             <label className="block text-sm font-medium text-slate-700">Email
-              <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="you@example.com" />
+              <input required autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="you@example.com" />
             </label>
             <label className="block text-sm font-medium text-slate-700">Password
-              <input required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="At least 8 characters" />
+              <input required minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="At least 8 characters" />
             </label>
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <Button type="submit" disabled={busy} className="w-full gap-2 py-2.5">{busy ? "Working..." : mode === "login" ? "Sign in" : "Create account"}<ArrowRight className="h-4 w-4" /></Button>
