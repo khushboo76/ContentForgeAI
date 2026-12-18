@@ -34,6 +34,7 @@ const PLATFORM_PORTAL: Record<Platform, string> = {
 };
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+const LINKEDIN_LOGIN_URL = "https://www.linkedin.com/uas/login";
 
 export default function AccountManager({
   isOpen,
@@ -246,6 +247,20 @@ export default function AccountManager({
                   <Mail className="h-4 w-4 text-accent" />
                 )}
                 Gmail
+              </Button>
+            </div>
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-900">
+              <p>
+                LinkedIn may reuse the account already active in your browser. To connect a different LinkedIn account,
+                sign out or switch accounts on LinkedIn first.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => { window.location.href = LINKEDIN_LOGIN_URL; }}
+                className="mt-2 border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100"
+              >
+                Switch LinkedIn account
               </Button>
             </div>
           </div>
